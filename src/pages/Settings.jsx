@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Database, Download, KeyRound, Moon, RotateCcw, ShieldCheck, Sun, Trash2, Upload } from 'lucide-react'
+import { Copy, Database, Download, KeyRound, Moon, RotateCcw, ShieldCheck, Sun, Trash2, Upload } from 'lucide-react'
 import { useDashboard } from '../store/context'
 import { CollectionEditor } from '../components/CollectionEditor'
 import { Badge, Card, ConfirmDialog, Field, PageHeader, SectionTitle, Tabs } from '../components/ui'
@@ -8,6 +8,7 @@ export default function Settings() {
   const { data, theme, setTheme, setNested, exportData, importData, resetData, clearAllData, storageError, notify } = useDashboard()
   const [tab, setTab] = useState('profile')
   const [confirm, setConfirm] = useState(null)
+  const [backupText, setBackupText] = useState('')
   const fileRef = useRef(null)
 
   const totalEntries = [
@@ -100,8 +101,23 @@ export default function Settings() {
               <button type="button" className="btn btn-primary" onClick={exportData}><Download size={15} /> Export JSON backup</button>
               <button type="button" className="btn" onClick={() => fileRef.current?.click()}><Upload size={15} /> Import JSON backup</button>
               <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { importData(e.target.files?.[0]); e.target.value = '' }} />
+              <button type="button" className="btn" onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(JSON.stringify(data, null, 2))
+                  notify('Backup copied — paste it on your phone to import.')
+                } catch {
+                  notify('Clipboard unavailable here — use Export JSON backup instead.', 'error')
+                }
+              }}><Copy size={15} /> Copy backup text</button>
             </div>
-            <p className="text-xs text-muted mt-4 leading-relaxed">Export regularly if you use this on more than one device, or before clearing browser data. Importing replaces your current dashboard with the backup file.</p>
+            <div className="mt-5 pt-4 border-t border-line space-y-3">
+              <Field label="Or paste backup text from another device" type="textarea" rows={3} value={backupText} onChange={setBackupText} placeholder="Paste the copied backup here…" />
+              <button type="button" className="btn" disabled={!backupText.trim()} onClick={() => {
+                importData(new File([backupText], 'amirthaa-os-2027-backup.json', { type: 'application/json' }))
+                setBackupText('')
+              }}><Upload size={15} /> Import pasted backup</button>
+            </div>
+            <p className="text-xs text-muted mt-4 leading-relaxed">Data lives only in each device's browser, so changes on your laptop do not appear on your phone automatically. Copy/paste or export/import a backup to move everything. Importing replaces the current dashboard with the backup.</p>
           </Card>
 
           <Card className="p-5 sm:p-6">
