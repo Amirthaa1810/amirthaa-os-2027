@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronRight, Menu, Moon, Plus, Sun, X } from 'lucide-react'
+import { Check, ChevronRight, Cloud, CloudOff, Loader2, Menu, Moon, Plus, Sun, X } from 'lucide-react'
 import { useDashboard } from '../store/context'
 import { CATEGORIES, PRIORITIES } from '../data/initialData'
 import { ALL_NAV, NAV_GROUPS } from '../data/navigation'
@@ -7,7 +7,7 @@ import { formatLongDate, toISO } from '../utils/date'
 import { Field, Modal, SearchInput } from './ui'
 
 export function Layout({ activePage, onNavigate, children }) {
-  const { data, theme, setTheme, addItem, notify, toasts, dismissToast, storageError } = useDashboard()
+  const { data, theme, setTheme, addItem, notify, toasts, dismissToast, storageError, sync } = useDashboard()
   const [drawer, setDrawer] = useState(false)
   const [quickAdd, setQuickAdd] = useState(false)
   const [quickForm, setQuickForm] = useState({})
@@ -173,6 +173,25 @@ export function Layout({ activePage, onNavigate, children }) {
               )}
             </div>
 
+            <button
+              type="button"
+              className={`pill shrink-0 ${sync.status === 'error' ? 'text-danger' : sync.status === 'synced' || sync.status === 'syncing' ? 'text-sage' : ''}`}
+              onClick={() => navigate('settings/cloud')}
+              aria-label="Cloud sync settings"
+              title={sync.status === 'synced' ? `Synced${sync.email ? ` as ${sync.email}` : ''}` : sync.message || 'Set up automatic cloud sync'}
+            >
+              {sync.status === 'syncing' ? <Loader2 size={13} className="animate-spin" />
+                : sync.status === 'synced' ? <Check size={13} />
+                  : sync.status === 'error' ? <CloudOff size={13} />
+                    : <Cloud size={13} />}
+              <span className="hidden sm:inline">
+                {sync.status === 'synced' ? 'Synced'
+                  : sync.status === 'syncing' ? 'Syncing…'
+                    : sync.status === 'error' ? 'Sync error'
+                      : sync.status === 'signed-out' ? 'Sign in to sync'
+                        : 'Set up sync'}
+              </span>
+            </button>
             <button type="button" className="btn btn-ghost px-2.5 py-2.5" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle theme" title="Toggle theme">
               {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
             </button>
@@ -189,7 +208,7 @@ export function Layout({ activePage, onNavigate, children }) {
 
         <footer className="px-6 py-5 border-t border-line text-[11px] text-faint flex flex-wrap items-center justify-between gap-2 max-w-[1400px] w-full mx-auto">
           <span>AMIRTHAA OS — 2027 · Learn. Build. Research. Explore. Become.</span>
-          <span>{currentNav?.label} · Stored locally on this device</span>
+          <span>{currentNav?.label} · {sync.status === 'synced' ? 'Synced across devices' : 'Stored locally on this device'}</span>
         </footer>
       </div>
 

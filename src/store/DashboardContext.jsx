@@ -1,34 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createInitialData, uid } from '../data/initialData'
+import { hydrate } from '../utils/hydrate'
 import { DashboardContext } from './context'
+import { useCloudSync } from './useCloudSync'
 
 const STORAGE_KEY = 'amirthaa-os-2027-data-v1'
 const THEME_KEY = 'amirthaa-os-2027-theme'
-
-function hydrate(raw) {
-  const base = createInitialData()
-  if (!raw || typeof raw !== 'object') return base
-  const merged = { ...base }
-  for (const key of Object.keys(base)) {
-    const incoming = raw[key]
-    if (incoming === undefined) continue
-    if (
-      typeof base[key] === 'object' &&
-      !Array.isArray(base[key]) &&
-      base[key] !== null &&
-      typeof incoming === 'object' &&
-      !Array.isArray(incoming) &&
-      incoming !== null
-    ) {
-      merged[key] = { ...base[key], ...incoming }
-    } else if (Array.isArray(base[key])) {
-      merged[key] = Array.isArray(incoming) ? incoming : base[key]
-    } else {
-      merged[key] = incoming
-    }
-  }
-  return merged
-}
 
 function loadData() {
   try {
@@ -88,6 +65,8 @@ export function DashboardProvider({ children }) {
   const dismissToast = useCallback((id) => {
     setToasts((prev) => prev.filter((t) => t.id !== id))
   }, [])
+
+  const sync = useCloudSync({ data, commit, notify })
 
   const setSection = useCallback((section, updater) => {
     commit((prev) => ({ ...prev, [section]: typeof updater === 'function' ? updater(prev[section]) : updater }))
@@ -213,8 +192,9 @@ export function DashboardProvider({ children }) {
       importData,
       resetData,
       clearAllData,
+      sync,
     }),
-    [data, commit, theme, chooseTheme, toasts, notify, dismissToast, storageError, setSection, setNested, addItem, updateItem, deleteItem, toggleHabit, exportData, importData, resetData, clearAllData],
+    [data, commit, theme, chooseTheme, toasts, notify, dismissToast, storageError, setSection, setNested, addItem, updateItem, deleteItem, toggleHabit, exportData, importData, resetData, clearAllData, sync],
   )
 
   return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>

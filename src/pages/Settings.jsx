@@ -1,15 +1,42 @@
 import { useRef, useState } from 'react'
-import { Copy, Database, Download, KeyRound, Moon, RotateCcw, ShieldCheck, Sun, Trash2, Upload } from 'lucide-react'
+import { Check, Cloud, Copy, Database, Download, KeyRound, LogOut, Moon, RefreshCw, RotateCcw, ShieldCheck, Sun, Trash2, Upload } from 'lucide-react'
 import { useDashboard } from '../store/context'
 import { CollectionEditor } from '../components/CollectionEditor'
 import { Badge, Card, ConfirmDialog, Field, PageHeader, SectionTitle, Tabs } from '../components/ui'
+import { SCHEMA_SQL } from '../utils/sync'
 
-export default function Settings() {
-  const { data, theme, setTheme, setNested, exportData, importData, resetData, clearAllData, storageError, notify } = useDashboard()
-  const [tab, setTab] = useState('profile')
+export default function Settings({ initialTab }) {
+  const { data, theme, setTheme, setNested, exportData, importData, resetData, clearAllData, storageError, notify, sync } = useDashboard()
+  const [tab, setTab] = useState(initialTab === 'cloud' ? 'cloud' : 'profile')
   const [confirm, setConfirm] = useState(null)
   const [backupText, setBackupText] = useState('')
+  const [urlInput, setUrlInput] = useState(sync.config?.url || '')
+  const [keyInput, setKeyInput] = useState(sync.config?.anonKey || '')
+  const [authEmail, setAuthEmail] = useState(sync.email || '')
+  const [authPassword, setAuthPassword] = useState('')
+  const [authError, setAuthError] = useState('')
+  const [busy, setBusy] = useState('')
   const fileRef = useRef(null)
+
+  const runSyncAction = async (name, action) => {
+    setBusy(name)
+    setAuthError('')
+    try {
+      await action()
+    } catch (err) {
+      setAuthError(err?.message || 'Something went wrong. Check your details and try again.')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const syncStatus = {
+    off: { label: 'Not set up', tone: 'neutral' },
+    'signed-out': { label: 'Sign in to sync', tone: 'gold' },
+    syncing: { label: 'Syncing…', tone: 'gold' },
+    synced: { label: 'Synced', tone: 'sage' },
+    error: { label: 'Sync error', tone: 'danger' },
+  }[sync.status] || { label: 'Not set up', tone: 'neutral' }
 
   const totalEntries = [
     'tasks', 'subjects', 'syllabus', 'assignments', 'exams', 'labRecords', 'previousPapers',
@@ -32,6 +59,7 @@ export default function Settings() {
 
       <Tabs className="mb-6" active={tab} onChange={setTab} tabs={[
         { id: 'profile', label: 'Profile & Goals' },
+        { id: 'cloud', label: 'Cloud Sync' },
         { id: 'data', label: 'Data & Backups' },
         { id: 'privacy', label: 'Privacy & Integrations' },
       ]} />
@@ -87,6 +115,102 @@ export default function Settings() {
         </div>
       )}
 
+      {tab === 'cloud' && (
+        <div className="space-y-6">
+          <Card className="p-5 sm:p-6">
+            <SectionTitle
+              title="Automatic cloud sync"
+              subtitle="Your laptop and phone stay updated by themselves — no copying or pasting"
+              action={<Cloud size={18} className="text-sage" />}
+            />
+            <div className="flex flex-wrap items-center gap-2 mb-4">
+              <Badge tone={syncStatus.tone}>{syncStatus.label}</Badge>
+              {sync.email && <Badge>{sync.email}</Badge>}
+            </div>
+            <p className="text-xs text-muted leading-relaxed">
+              Set this up once with a free Supabase project, then sign in with the same email and password on both devices.
+              Changes on either device appear on the other within seconds. Your data stays in your own private cloud database,
+              protected by your login.
+            </p>
+            {(sync.message || sync.status === 'error') && (
+              <p className={`text-xs mt-3 leading-relaxed ${sync.status === 'error' ? 'text-danger' : 'text-sage'}`}>
+                {sync.message || 'Could not reach the sync server. Check your project URL, anon key and internet connection.'}
+              </p>
+            )}
+            {sync.config && (
+              <div className="flex flex-wrap gap-2.5 mt-4">
+                <button type="button" className="btn btn-primary" disabled={busy === 'syncNow'} onClick={() => runSyncAction('syncNow', sync.syncNow)}>
+                  <RefreshCw size={15} className={busy === 'syncNow' ? 'animate-spin' : ''} /> Sync now
+                </button>
+                {sync.email && (
+                  <button type="button" className="btn" disabled={busy === 'signOut'} onClick={() => runSyncAction('signOut', sync.signOut)}>
+                    <LogOut size={15} /> Sign out
+                  </button>
+                )}
+                <button type="button" className="btn btn-danger" disabled={busy === 'disconnect'} onClick={() => setConfirm('disconnect')}>
+                  Disconnect sync
+                </button>
+              </div>
+            )}
+            {sync.lastSyncedAt && (
+              <p className="text-[11px] text-faint mt-3">Last synced: {new Date(sync.lastSyncedAt).toLocaleString()}</p>
+            )}
+          </Card>
+
+          {authError && <p className="text-xs text-danger px-1 -mt-3 leading-relaxed">{authError}</p>}
+
+          <Card className="p-5 sm:p-6">
+            <SectionTitle title="Step 1 · Connect your free cloud project" subtitle="One-time setup — takes about 2 minutes" />
+            <ol className="text-xs text-muted space-y-2.5 leading-relaxed list-decimal pl-5 mb-5">
+              <li>Create a free account and project at <a href="https://supabase.com" target="_blank" rel="noreferrer noopener" className="text-sage underline underline-offset-4">supabase.com</a> (any project name; pick the region closest to you).</li>
+              <li>Open <strong>SQL Editor → New query</strong>, paste the setup SQL below and click <strong>Run</strong>.</li>
+              <li>Open <strong>Project Settings → API</strong> and copy your <strong>Project URL</strong> and <strong>anon public</strong> key into the boxes below, then click <strong>Save sync details</strong>.</li>
+              <li>Open <strong>Authentication → Providers → Email</strong> and switch <strong>Confirm email</strong> off so sign-in works instantly (or confirm the email link Supabase sends you).</li>
+            </ol>
+            <details className="mb-5">
+              <summary className="text-xs font-semibold text-sage cursor-pointer select-none">Show / copy setup SQL</summary>
+              <div className="mt-3">
+                <button type="button" className="btn mb-2" onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(SCHEMA_SQL)
+                    notify('Setup SQL copied — paste it in Supabase SQL Editor.')
+                  } catch {
+                    notify('Clipboard unavailable — select and copy the SQL below.', 'error')
+                  }
+                }}><Copy size={14} /> Copy setup SQL</button>
+                <pre className="field font-mono text-[11px] overflow-x-auto whitespace-pre-wrap leading-relaxed">{SCHEMA_SQL}</pre>
+              </div>
+            </details>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Field label="Project URL" value={urlInput} onChange={setUrlInput} placeholder="https://your-project.supabase.co" hint="Project Settings → API → Project URL" />
+              <Field label="Anon public key" type="password" value={keyInput} onChange={setKeyInput} placeholder="eyJhbGciOi…" hint="Anon public key (safe to save in this browser)" />
+            </div>
+            <div className="flex flex-wrap gap-2.5 mt-4">
+              <button type="button" className="btn btn-primary" disabled={busy === 'configure'} onClick={() => runSyncAction('configure', () => sync.configure(urlInput, keyInput))}><Check size={15} /> Save sync details</button>
+            </div>
+          </Card>
+
+          {sync.config && (
+            <Card className="p-5 sm:p-6">
+              <SectionTitle title="Step 2 · Sign in on both devices" subtitle="Use the same email and password on your laptop and phone" action={<KeyRound size={18} className="text-gold" />} />
+              <div className="grid sm:grid-cols-2 gap-4">
+                <Field label="Email" type="email" value={authEmail} onChange={setAuthEmail} placeholder="you@example.com" autoComplete="email" />
+                <Field label="Password" type="password" value={authPassword} onChange={setAuthPassword} placeholder="Your sync password" autoComplete="current-password" />
+              </div>
+              <div className="flex flex-wrap gap-2.5 mt-4">
+                <button type="button" className="btn btn-primary" disabled={busy === 'signIn' || !authEmail.trim() || !authPassword} onClick={() => runSyncAction('signIn', () => sync.signIn(authEmail, authPassword))}>
+                  <Cloud size={15} /> Sign in & sync
+                </button>
+                <button type="button" className="btn" disabled={busy === 'signUp' || !authEmail.trim() || !authPassword} onClick={() => runSyncAction('signUp', () => sync.signUp(authEmail, authPassword))}>
+                  Create account
+                </button>
+              </div>
+              <p className="text-xs text-muted mt-4 leading-relaxed">Your password is sent directly to Supabase and is never stored in this app. The anon public key is designed to be public; Supabase row-level security ensures only your signed-in account can read or write your dashboard.</p>
+            </Card>
+          )}
+        </div>
+      )}
+
       {tab === 'data' && (
         <div className="space-y-6">
           <Card className="p-5 sm:p-6">
@@ -117,7 +241,7 @@ export default function Settings() {
                 setBackupText('')
               }}><Upload size={15} /> Import pasted backup</button>
             </div>
-            <p className="text-xs text-muted mt-4 leading-relaxed">Data lives only in each device's browser, so changes on your laptop do not appear on your phone automatically. Copy/paste or export/import a backup to move everything. Importing replaces the current dashboard with the backup.</p>
+            <p className="text-xs text-muted mt-4 leading-relaxed">Local backups are a fallback. For automatic laptop ↔ phone updates, set up <strong>Cloud Sync</strong> in the tab above. Importing a backup replaces the current dashboard on this device (and syncs that replacement if Cloud Sync is active).</p>
           </Card>
 
           <Card className="p-5 sm:p-6">
@@ -134,12 +258,13 @@ export default function Settings() {
       {tab === 'privacy' && (
         <div className="space-y-6">
           <Card className="p-5 sm:p-6">
-            <SectionTitle title="Privacy" subtitle="Your data stays on your device" action={<ShieldCheck size={18} className="text-sage" />} />
+            <SectionTitle title="Privacy" subtitle="Local by default — cloud sync is optional" action={<ShieldCheck size={18} className="text-sage" />} />
             <ul className="text-xs text-muted space-y-2.5 leading-relaxed list-disc pl-4">
-              <li>No account, no server, no paid backend, no tracking. All records live in your browser's localStorage.</li>
-              <li>Private journal entries and reflections are stored in the same local file — use a device with appropriate screen lock if shared.</li>
+              <li>Without Cloud Sync, there is no account, server or tracking: all records live in your browser's localStorage.</li>
+              <li>If you enable Cloud Sync, your dashboard is stored in your own Supabase project and protected by your email/password login with row-level security. No password is stored in this app.</li>
+              <li>Private journal entries and reflections sync with your dashboard too — use a device with appropriate screen lock if shared.</li>
               <li>Google Fonts are loaded from Google's CDN for typography; remove the font link in <code className="font-mono">index.html</code> if you prefer fully offline fonts.</li>
-              <li>Clearing site data or using a different browser will remove local data unless you exported a JSON backup.</li>
+              <li>Clearing site data or using a different browser removes local data unless you exported a JSON backup or enabled Cloud Sync.</li>
             </ul>
           </Card>
           <Card className="p-5 sm:p-6">
@@ -154,9 +279,17 @@ export default function Settings() {
       <ConfirmDialog
         open={Boolean(confirm)}
         onClose={() => setConfirm(null)}
-        onConfirm={() => (confirm === 'reset' ? resetData() : clearAllData())}
-        title={confirm === 'reset' ? 'Reset to initial data?' : 'Clear all entries?'}
-        message={confirm === 'reset' ? 'This replaces everything currently saved with the original 2027 setup.' : 'This deletes your tasks, subjects, skills, projects, research, German logs, exercise logs, habits, journal and all other entries. Export a backup first if you might want them back.'}
+        onConfirm={() => {
+          if (confirm === 'reset') resetData()
+          else if (confirm === 'disconnect') sync.disconnect()
+          else clearAllData()
+        }}
+        title={confirm === 'reset' ? 'Reset to initial data?' : confirm === 'disconnect' ? 'Disconnect cloud sync?' : 'Clear all entries?'}
+        message={confirm === 'reset'
+          ? 'This replaces everything currently saved with the original 2027 setup.'
+          : confirm === 'disconnect'
+            ? 'This stops automatic syncing on this device and removes your saved sync details. Your dashboard data stays on this device.'
+            : 'This deletes your tasks, subjects, skills, projects, research, German logs, exercise logs, habits, journal and all other entries. Export a backup first if you might want them back.'}
       />
     </div>
   )

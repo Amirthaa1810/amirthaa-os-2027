@@ -18,22 +18,22 @@ import Settings from './pages/Settings'
 
 const VALID_PAGES = ALL_NAV.map((i) => i.id)
 
-function initialPage() {
-  const hash = window.location.hash.replace('#', '')
-  return VALID_PAGES.includes(hash) ? hash : 'home'
+function parseHash(hash) {
+  const [page, sub] = String(hash || window.location.hash).replace(/^#/, '').split('/')
+  return { page: VALID_PAGES.includes(page) ? page : 'home', sub: sub || '' }
 }
 
 function Shell() {
-  const [page, setPage] = useState(initialPage)
+  const [route, setRoute] = useState(() => parseHash())
 
   useEffect(() => {
-    const onHash = () => setPage(initialPage())
+    const onHash = () => setRoute(parseHash())
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
   const navigate = (id) => {
-    setPage(id)
+    setRoute(parseHash(`#${id}`))
     window.location.hash = id
   }
 
@@ -52,11 +52,11 @@ function Shell() {
     habits: Habits,
     settings: Settings,
   }
-  const Page = pages[page] || Home
+  const Page = pages[route.page] || Home
 
   return (
-    <Layout activePage={page} onNavigate={navigate}>
-      <Page onNavigate={navigate} />
+    <Layout activePage={route.page} onNavigate={navigate}>
+      <Page key={route.page === 'settings' ? route.sub : undefined} onNavigate={navigate} initialTab={route.sub} />
     </Layout>
   )
 }
