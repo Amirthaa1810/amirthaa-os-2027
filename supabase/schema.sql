@@ -19,6 +19,8 @@ create trigger dashboards_touch_updated_at
   before update on public.dashboards
   for each row execute function public.touch_dashboard_updated_at();
 
+grant select, insert, update, delete on public.dashboards to authenticated;
+
 alter table public.dashboards enable row level security;
 
 drop policy if exists "Users read own dashboard" on public.dashboards;
