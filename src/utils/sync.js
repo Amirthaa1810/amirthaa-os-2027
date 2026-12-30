@@ -7,8 +7,9 @@ export const TABLE_NAME = 'dashboards'
 export const SCHEMA_SQL = schemaSql
 
 export function normalizeSupabaseUrl(raw) {
-  const url = String(raw || '').trim().replace(/\/+$/, '')
-  if (!/^https:\/\/[a-z0-9.-]+/i.test(url)) return ''
+  let url = String(raw || '').trim().replace(/\/+$/, '')
+  url = url.replace(/\/(rest\/v1|auth\/v1|storage\/v1|realtime\/v1|functions\/v1)$/i, '')
+  if (!/^https:\/\/[a-z0-9.-]+$/i.test(url)) return ''
   return url
 }
 
